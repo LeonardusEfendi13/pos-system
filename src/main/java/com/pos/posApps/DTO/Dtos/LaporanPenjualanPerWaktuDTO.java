@@ -15,6 +15,7 @@ public class LaporanPenjualanPerWaktuDTO {
     private String period;
     private BigDecimal totalHargaPenjualan;
     private BigDecimal labaPenjualan;
+    private Long transactionCount;
     private BigDecimal cashAmount;
     private BigDecimal transferAmount;
     private BigDecimal qrisAmount;

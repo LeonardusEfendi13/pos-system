@@ -62,10 +62,11 @@ public class LaporanPendapatanPeriodePdfExporter {
             document.add(subtitle);
             document.add(Chunk.NEWLINE);
 
-            float[] columnWidths = {1, 3, 3, 3, 2.4f, 2.4f, 2.4f, 2.4f};
+            float[] columnWidths = {1, 3, 2.2f, 3, 3, 2.4f, 2.4f, 2.4f, 2.4f};
             String[] headers = {
                     "No",
                     "Periode",
+                    "Jumlah Transaksi",
                     "Total Pendapatan Kotor",
                     "Total Pendapatan Bersih",
                     "Cash",
@@ -75,7 +76,7 @@ public class LaporanPendapatanPeriodePdfExporter {
             };
             Font headerFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8);
 
-            PdfPTable table = new PdfPTable(8);
+            PdfPTable table = new PdfPTable(9);
             table.setWidthPercentage(100);
             table.setWidths(columnWidths);
 
@@ -87,6 +88,9 @@ public class LaporanPendapatanPeriodePdfExporter {
             for (LaporanPenjualanPerWaktuDTO row : rows) {
                 table.addCell(createCell(String.valueOf(index), Element.ALIGN_CENTER));
                 table.addCell(createCell(formatPeriodLabel(row.getPeriod(), filter), Element.ALIGN_LEFT));
+                table.addCell(createCell(
+                        String.valueOf(row.getTransactionCount() == null ? 0L : row.getTransactionCount()),
+                        Element.ALIGN_RIGHT));
                 table.addCell(createCell(formatRupiah(row.getTotalHargaPenjualan()), Element.ALIGN_RIGHT));
                 table.addCell(createCell(formatRupiah(row.getLabaPenjualan()), Element.ALIGN_RIGHT));
                 table.addCell(createCell(formatRupiah(row.getCashAmount()), Element.ALIGN_RIGHT));

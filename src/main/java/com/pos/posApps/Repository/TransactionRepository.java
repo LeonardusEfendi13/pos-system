@@ -277,7 +277,8 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
                     ELSE TO_CHAR(t.created_at, 'YYYY-MM-DD')
                 END AS period,
                 SUM(COALESCE(t.total_price, 0))         AS totalHarga,
-                SUM(COALESCE(t.total_price, 0) - d.hpp) AS laba
+                SUM(COALESCE(t.total_price, 0) - d.hpp) AS laba,
+                COUNT(DISTINCT t.transaction_id)        AS transactionCount
             FROM transaction t
             JOIN (
                 SELECT transaction_id,
