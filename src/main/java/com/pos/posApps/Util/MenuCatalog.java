@@ -23,6 +23,8 @@ public final class MenuCatalog {
             new Entry("preorder.riwayat", "/preorder"),
             new Entry("inden.tambah", "/inden/tambah"),
             new Entry("inden.riwayat", "/inden"),
+            new Entry("retur.tambah", "/retur/tambah"),
+            new Entry("retur.riwayat", "/retur/riwayat"),
             new Entry("penjualan", "/penjualan"),
             new Entry("pembelian.tambah", "/pembelian/tambah"),
             new Entry("pembelian.riwayat", "/pembelian"),
@@ -58,6 +60,7 @@ public final class MenuCatalog {
             "preorder.tambah",
             "preorder.under-stock",
             "inden.tambah",
+            "retur.tambah",
             "pembelian.tambah",
             "branch.transfer.kasir"
     );

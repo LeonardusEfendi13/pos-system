@@ -5,6 +5,8 @@ import com.pos.posApps.DTO.Dtos.EditSupplierRequest;
 import com.pos.posApps.DTO.Dtos.PagedResponse;
 import com.pos.posApps.DTO.Dtos.ResponseInBoolean;
 import com.pos.posApps.DTO.Dtos.SupplierDTO;
+import com.pos.posApps.DTO.Dtos.SupplierSalesDTO;
+import com.pos.posApps.Entity.SupplierSalesEntity;
 import com.pos.posApps.Entity.AccountEntity;
 import com.pos.posApps.Entity.ClientEntity;
 import com.pos.posApps.Entity.SupplierEntity;
@@ -25,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -59,8 +62,11 @@ public class RestControllerSupplier {
         int safePage = page == null || page < 0 ? 0 : page;
         int safeSize = size == null ? DEFAULT_SIZE : Math.min(Math.max(size, 1), MAX_SIZE);
 
-        List<SupplierDTO> rows = supplierService.getSupplierList(clientId).stream()
-                .map(this::toDto)
+        List<SupplierEntity> suppliers = supplierService.getSupplierList(clientId);
+        Map<Long, List<SupplierSalesEntity>> salesBySupplier = supplierService.getSalesBySupplierIds(
+                suppliers.stream().map(SupplierEntity::getSupplierId).toList());
+        List<SupplierDTO> rows = suppliers.stream()
+                .map(entity -> toDto(entity, salesBySupplier.getOrDefault(entity.getSupplierId(), List.of())))
                 .filter(row -> matchesSearch(row, search))
                 .collect(Collectors.toCollection(ArrayList::new));
         sortRows(rows, sort, dir);
@@ -90,7 +96,7 @@ public class RestControllerSupplier {
         return mutate(session, account -> {
             String name = trimName(req == null ? null : req.getSupplierName());
             ClientEntity client = account.getClientEntity();
-            boolean inserted = supplierService.insertSupplier(name, client);
+            boolean inserted = supplierService.insertSupplier(name, client, req == null ? null : req.getSales());
             if (inserted) {
                 return new ResponseInBoolean(true, "Supplier berhasil ditambah");
             }
@@ -109,7 +115,7 @@ public class RestControllerSupplier {
             Long supplierId = req == null ? null : req.getSupplierId();
             String name = trimName(req == null ? null : req.getSupplierName());
             ClientEntity client = account.getClientEntity();
-            boolean edited = supplierService.editSupplier(supplierId, name, client);
+            boolean edited = supplierService.editSupplier(supplierId, name, client, req == null ? null : req.getSales());
             if (edited) {
                 return new ResponseInBoolean(true, "Supplier berhasil diubah");
             }
@@ -170,8 +176,11 @@ public class RestControllerSupplier {
         }
     }
 
-    private SupplierDTO toDto(SupplierEntity entity) {
-        return new SupplierDTO(entity.getSupplierId(), entity.getSupplierName());
+    private SupplierDTO toDto(SupplierEntity entity, List<SupplierSalesEntity> sales) {
+        List<SupplierSalesDTO> salesDtos = sales.stream()
+                .map(row -> new SupplierSalesDTO(row.getSalesId(), row.getSalesName(), row.getSalesPhone()))
+                .toList();
+        return new SupplierDTO(entity.getSupplierId(), entity.getSupplierName(), salesDtos);
     }
 
     private boolean matchesSearch(SupplierDTO row, String search) {

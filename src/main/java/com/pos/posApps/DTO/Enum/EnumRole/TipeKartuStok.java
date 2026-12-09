@@ -9,5 +9,7 @@ public enum TipeKartuStok {
     TRANSFER_STOK,
     KOREKSI_TRANSFER_STOK,
     PRETEL,
-    KOREKSI_PRETEL
+    KOREKSI_PRETEL,
+    // Appended last: the type is persisted by ordinal, never reorder.
+    RETUR
 }
