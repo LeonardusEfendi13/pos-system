@@ -374,7 +374,7 @@ public class ReturService {
 
     /**
      * Applies the net stock changes and writes one RETUR kartu stok row per product.
-     * Locks every product first and checks all of them before changing anything.
+     * Locks every product first. Stock may go negative (see note below).
      */
     private void moveStock(ClientEntity client, String returNumber, Map<String, StockLine> deltas) {
         Map<String, ProductEntity> locked = new TreeMap<>();
@@ -388,12 +388,8 @@ public class ReturService {
             if (product == null) {
                 throw new ReturException("Produk " + line.shortName + " tidak ditemukan");
             }
-            long stock = product.getStock() == null ? 0 : product.getStock();
-            if (stock + line.delta < 0) {
-                throw new ReturException(
-                        "Stok " + line.shortName + " tidak cukup (tersedia " + stock
-                                + ", retur " + (-line.delta) + ")");
-            }
+            // No stock check on purpose: the shop may return goods whose purchase is not entered yet,
+            // so stock can go negative and is topped up when the purchase is input.
             locked.put(entry.getKey(), product);
         }
 
