@@ -42,35 +42,48 @@ public interface TransactionDetailRepository extends JpaRepository<TransactionDe
             Pageable pageable
     );
 
+    // Aggregates per product first and joins product/supplier afterwards, so those joins run once per
+    // product instead of once per sold line. product_id is the entity id, so a product matches one row
+    // per client (the migrated dump has no unique constraint, but no duplicates either), which keeps the
+    // result identical to grouping by the product name columns.
     @Query(value = """
             SELECT
-                d.product_id AS product_id,
+                a.product_id AS product_id,
                 COALESCE(
                     NULLIF(p.full_name, ''),
-                    NULLIF(MAX(d.full_name), ''),
+                    NULLIF(a.line_full_name, ''),
                     NULLIF(p.short_name, ''),
-                    NULLIF(MAX(d.short_name), ''),
+                    NULLIF(a.line_short_name, ''),
                     'Tanpa nama'
                 ) AS product_name,
-                COALESCE(NULLIF(p.short_name, ''), NULLIF(MAX(d.short_name), ''), '') AS short_name,
-                COALESCE(MAX(s.supplier_name), '') AS supplier_name,
-                SUM(d.qty) AS qty,
-                SUM(d.total_price) AS total_harga,
-                SUM(COALESCE(d.total_profit, 0)) AS laba
-            FROM transaction t
-            JOIN transaction_detail d ON d.transaction_id = t.transaction_id
+                COALESCE(NULLIF(p.short_name, ''), NULLIF(a.line_short_name, ''), '') AS short_name,
+                COALESCE(s.supplier_name, '') AS supplier_name,
+                a.qty AS qty,
+                a.total_harga AS total_harga,
+                a.laba AS laba
+            FROM (
+                SELECT
+                    d.product_id AS product_id,
+                    MAX(d.full_name) AS line_full_name,
+                    MAX(d.short_name) AS line_short_name,
+                    SUM(d.qty) AS qty,
+                    SUM(d.total_price) AS total_harga,
+                    SUM(COALESCE(d.total_profit, 0)) AS laba
+                FROM transaction t
+                JOIN transaction_detail d ON d.transaction_id = t.transaction_id
+                WHERE t.client_id = :clientId
+                  AND t.deleted_at IS NULL
+                  AND d.deleted_at IS NULL
+                  AND d.product_id IS NOT NULL
+                  AND t.created_at BETWEEN :startDate AND :endDate
+                GROUP BY d.product_id
+                HAVING SUM(d.qty) > 0
+            ) a
             LEFT JOIN product p
-                ON p.product_id = d.product_id
-               AND p.client_id = t.client_id
+                ON p.product_id = a.product_id
+               AND p.client_id = :clientId
             LEFT JOIN supplier s ON s.supplier_id = p.supplier_id
-            WHERE t.client_id = :clientId
-              AND t.deleted_at IS NULL
-              AND d.deleted_at IS NULL
-              AND d.product_id IS NOT NULL
-              AND t.created_at BETWEEN :startDate AND :endDate
-              AND (:supplierId IS NULL OR p.supplier_id = :supplierId)
-            GROUP BY d.product_id, p.full_name, p.short_name
-            HAVING SUM(d.qty) > 0
+            WHERE (:supplierId IS NULL OR p.supplier_id = :supplierId)
             """, nativeQuery = true)
     List<Object[]> findPenjualanPerBarang(
             @Param("clientId") Long clientId,
