@@ -168,7 +168,81 @@ class PriceRollbackScenarioTest {
         assertStock(id, 10);
     }
 
+    @Test
+    void removingAProductFromAPembelianRestoresItsPrice() {
+        Long kept = newProduct("A", 45_000, 50_000);
+        Long removed = newProduct("B", 20_000, 25_000);
+        Long purchase = buy("INV-1", line(kept, 50_000, 55_000), line(removed, 22_000, 27_000));
+
+        edit(purchase, "INV-1", line(kept, 50_000, 55_000));
+
+        assertPrices(kept, 50_000, 55_000);
+        assertPrices(removed, 20_000, 25_000);
+        assertStock(removed, 10);
+    }
+
+    @Test
+    void editingAPembelianUpdatesItsRowInPlace() {
+        Long id = newProduct("A", 45_000, 50_000);
+        Long purchase = buy("INV-1", line(id, 50_000, 55_000));
+
+        edit(purchase, "INV-1", line(id, 51_000, 56_000));
+        assertPrices(id, 51_000, 56_000);
+        assertEquals(List.of("MANUAL", "PEMBELIAN"), sources(id));
+
+        delete(purchase);
+        assertPrices(id, 45_000, 50_000);
+    }
+
+    @Test
+    void editingAnOlderPembelianKeepsTheNewerPrice() {
+        Long id = newProduct("A", 45_000, 50_000);
+        Long first = buy("INV-1", line(id, 50_000, 55_000));
+        Long second = buy("INV-2", line(id, 60_000, 66_000));
+
+        edit(first, "INV-1", line(id, 51_000, 56_000));
+        assertPrices(id, 60_000, 66_000);
+
+        delete(second);
+        assertPrices(id, 51_000, 56_000);
+    }
+
+    @Test
+    void aProductAddedByEditIsRolledBackOnDelete() {
+        Long first = newProduct("A", 45_000, 50_000);
+        Long added = newProduct("B", 20_000, 25_000);
+        Long purchase = buy("INV-1", line(first, 50_000, 55_000));
+
+        edit(purchase, "INV-1", line(first, 50_000, 55_000), line(added, 22_000, 27_000));
+        assertPrices(added, 22_000, 27_000);
+
+        delete(purchase);
+        assertPrices(added, 20_000, 25_000);
+    }
+
+    @Test
+    void editingAPembelianWithoutHistoryRecordsOnlyRealPriceChanges() {
+        Long id = newProduct("A", 45_000, 50_000);
+        Long purchase = buy("INV-1", line(id, 50_000, 55_000));
+        forgetHistory(purchase);
+
+        edit(purchase, "INV-1", line(id, 50_000, 55_000));
+        assertEquals(List.of("MANUAL"), sources(id));
+        // The latest row is still the price before the pembelian, so nothing may be copied from it
+        assertPrices(id, 50_000, 55_000);
+
+        edit(purchase, "INV-1", line(id, 51_000, 56_000));
+        assertEquals(List.of("MANUAL", "PEMBELIAN"), sources(id));
+        assertPrices(id, 51_000, 56_000);
+    }
+
     // ---- helpers ----
+
+    private void edit(Long purchasingId, String number, PurchasingDetailDTO... lines) {
+        ResponseInBoolean response = pembelianService.editTransaction(purchasingId, request(number, lines), account);
+        assertTrue(response.isStatus(), response.getMessage());
+        nextRequest();
+    }
 
     private void delete(Long purchasingId) {
         assertTrue(pembelianService.deletePurchasing(purchasingId, client));

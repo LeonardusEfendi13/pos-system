@@ -83,8 +83,9 @@ public class ProductPriceHistoryService {
     /**
      * A product that stays on an edited pembelian. A pembelian saved before the history existed
      * has no row, so one is added only when the line's price actually changed.
+     * Returns false when nothing was written.
      */
-    public void updatePurchase(ProductEntity product, Long purchasingId,
+    public boolean updatePurchase(ProductEntity product, Long purchasingId,
                                PurchasingDetailDTO line, PurchasingDetailEntity oldLine) {
         List<ProductPriceHistoryEntity> rows = historyRepository
                 .findAllByPurchasingIdAndVoidedAtIsNull(purchasingId)
@@ -93,14 +94,16 @@ public class ProductPriceHistoryService {
                 .toList();
 
         if (rows.isEmpty()) {
-            if (priceChanged(line, oldLine)) {
-                addPurchase(product, purchasingId, line);
+            if (!priceChanged(line, oldLine)) {
+                return false;
             }
-            return;
+            addPurchase(product, purchasingId, line);
+            return true;
         }
 
         rows.forEach(row -> overlay(row, line, oldLine));
         historyRepository.saveAll(rows);
+        return true;
     }
 
     /** Voids every row of a pembelian and returns the affected product ids. */
@@ -108,9 +111,9 @@ public class ProductPriceHistoryService {
         return voidRows(historyRepository.findAllByPurchasingIdAndVoidedAtIsNull(purchasingId));
     }
 
-    /** Voids the rows of products removed from a pembelian. */
-    public void voidByPurchasingAndProducts(Long purchasingId, Collection<Long> productIds) {
-        voidRows(historyRepository.findAllByPurchasingIdAndVoidedAtIsNull(purchasingId)
+    /** Voids the rows of products removed from a pembelian and returns the ids that had one. */
+    public Set<Long> voidByPurchasingAndProducts(Long purchasingId, Collection<Long> productIds) {
+        return voidRows(historyRepository.findAllByPurchasingIdAndVoidedAtIsNull(purchasingId)
                 .stream()
                 .filter(row -> productIds.contains(row.getProductId()))
                 .toList());

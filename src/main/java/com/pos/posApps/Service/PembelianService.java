@@ -514,14 +514,8 @@ public class PembelianService {
                 // UPDATE MASTER PRODUCT
                 // ==========================
 
+                // Prices are not written here: they follow the price history below
                 if (newDetail != null) {
-                    if (newDetail.getPrice() != null &&
-                            !newDetail.getPrice().equals(product.getSupplierPrice())) {
-
-                        product.setSupplierPrice(newDetail.getPrice());
-                        hasChange = true;
-                    }
-
                     if (newDetail.getName() != null &&
                             !newDetail.getName().equals(product.getFullName())) {
 
@@ -573,8 +567,6 @@ public class PembelianService {
             // =====================================================
             // INSERT DETAIL BARU
             // =====================================================
-            List<ProductPricesEntity> productPricesToSave = new ArrayList<>();
-
             System.out.println("Otw insert detail baru");
             for (PurchasingDetailDTO dto : req.getPembelianDetailDTOS()) {
                 System.out.println("DTO : " + dto);
@@ -613,40 +605,29 @@ public class PembelianService {
                 detail.setPurchasingEntity(purchasing);
 
                 purchasingDetailRepository.save(detail);
+            }
 
-                List<ProductPricesEntity> prices =
-                        productPricesRepository
-                                .findAllByProductEntity_ProductIdOrderByProductPricesIdAsc(
-                                        product.getProductId()
-                                );
+            // =====================================================
+            // PRICE HISTORY
+            // =====================================================
+            Set<Long> removedIds = new HashSet<>(oldMap.keySet());
+            removedIds.removeAll(newMap.keySet());
+            // Only products whose history changes get their active price copied back
+            Set<Long> repricedIds = new HashSet<>(
+                    productPriceHistoryService.voidByPurchasingAndProducts(purchasingId, removedIds));
 
-                if (!prices.isEmpty()) {
-
-                    if (prices.size() >= 1 && dto.getHargaJual1() != null) {
-                        prices.get(0).setPrice(dto.getHargaJual1());
-                        prices.get(0).setPercentage(dto.getMarkup1());
-                    }
-
-                    if (prices.size() >= 2 && dto.getHargaJual2() != null) {
-                        prices.get(1).setPrice(dto.getHargaJual2());
-                        prices.get(1).setPercentage(dto.getMarkup2());
-                    }
-
-                    if (prices.size() >= 3 && dto.getHargaJual3() != null) {
-                        prices.get(2).setPrice(dto.getHargaJual3());
-                        prices.get(2).setPercentage(dto.getMarkup3());
-                    }
-
-                    productPricesToSave.addAll(prices);
+            newMap.forEach((productId, newDetail) -> {
+                ProductEntity product = productMap.get(productId);
+                PurchasingDetailEntity oldDetail = oldMap.get(productId);
+                if (oldDetail == null) {
+                    productPriceHistoryService.addPurchase(product, purchasingId, newDetail);
+                    repricedIds.add(productId);
+                } else if (productPriceHistoryService.updatePurchase(product, purchasingId, newDetail, oldDetail)) {
+                    repricedIds.add(productId);
                 }
-            }
+            });
 
-            // =====================================================
-            // SAVE PRODUCT PRICES SEKALI
-            // =====================================================
-            if (!productPricesToSave.isEmpty()) {
-                productPricesRepository.saveAll(productPricesToSave);
-            }
+            productPriceHistoryService.syncActivePrice(repricedIds);
 
             return new ResponseInBoolean(
                     true,
