@@ -86,7 +86,106 @@ class PriceRollbackScenarioTest {
         assertPrices(id, 50_000, 55_000);
     }
 
+    @Test
+    void deletingAPembelianRestoresThePreviousPrice() {
+        Long id = newProduct("A", 45_000, 50_000);
+        Long purchase = buy("INV-1", line(id, 50_000, 55_000));
+
+        delete(purchase);
+
+        assertPrices(id, 45_000, 50_000);
+        assertStock(id, 10);
+    }
+
+    @Test
+    void deletingTheOlderPembelianKeepsTheNewerPrice() {
+        Long id = newProduct("A", 45_000, 50_000);
+        Long first = buy("INV-1", line(id, 50_000, 55_000));
+        buy("INV-2", line(id, 60_000, 66_000));
+
+        delete(first);
+
+        assertPrices(id, 60_000, 66_000);
+    }
+
+    @Test
+    void deletingNewestFirstStepsBackThroughThePrices() {
+        Long id = newProduct("A", 45_000, 50_000);
+        Long first = buy("INV-1", line(id, 50_000, 55_000));
+        Long second = buy("INV-2", line(id, 60_000, 66_000));
+
+        delete(second);
+        assertPrices(id, 50_000, 55_000);
+
+        delete(first);
+        assertPrices(id, 45_000, 50_000);
+    }
+
+    @Test
+    void aManualPriceSurvivesDeletingAnEarlierPembelian() {
+        Long id = newProduct("A", 45_000, 50_000);
+        Long purchase = buy("INV-1", line(id, 50_000, 55_000));
+        editProduct(id, "Price test A", 52_000, 58_000);
+
+        delete(purchase);
+
+        assertPrices(id, 52_000, 58_000);
+    }
+
+    @Test
+    void aRenameAfterThePembelianDoesNotBlockTheRollback() {
+        Long id = newProduct("A", 45_000, 50_000);
+        Long purchase = buy("INV-1", line(id, 50_000, 55_000));
+        editProduct(id, "Price test renamed", 50_000, 55_000);
+
+        delete(purchase);
+
+        assertPrices(id, 45_000, 50_000);
+        assertStock(id, 10);
+    }
+
+    @Test
+    void allTiersAndMarkupsReturnAndFewerTiersDoNotFail() {
+        Long three = newProduct("A", 45_000, 50_000, 49_000, 48_000);
+        Long one = newProduct("B", 20_000, 25_000);
+        Long purchase = buy("INV-1", line(three, 50_000, 55_000, 54_000, 53_000), line(one, 22_000, 27_000));
+
+        delete(purchase);
+
+        assertPrices(three, 45_000, 50_000, 49_000, 48_000);
+        assertPrices(one, 20_000, 25_000);
+    }
+
+    @Test
+    void deletingAPembelianWithoutHistoryLeavesThePriceAlone() {
+        Long id = newProduct("A", 45_000, 50_000);
+        Long purchase = buy("INV-1", line(id, 50_000, 55_000));
+        forgetHistory(purchase);
+
+        delete(purchase);
+
+        assertPrices(id, 50_000, 55_000);
+        assertStock(id, 10);
+    }
+
     // ---- helpers ----
+
+    private void delete(Long purchasingId) {
+        assertTrue(pembelianService.deletePurchasing(purchasingId, client));
+        nextRequest();
+    }
+
+    /** Looks like a pembelian saved before the history table existed. */
+    private void forgetHistory(Long purchasingId) {
+        em.createQuery("DELETE FROM ProductPriceHistoryEntity h WHERE h.purchasingId = :id")
+                .setParameter("id", purchasingId)
+                .executeUpdate();
+        nextRequest();
+    }
+
+    private void assertStock(Long productId, long stock) {
+        assertEquals(stock, productRepository.findById(productId).orElseThrow().getStock());
+    }
 
     private Long newProduct(String code, long supplierPrice, long... tierPrices) {
         CreateProductRequest req = new CreateProductRequest();

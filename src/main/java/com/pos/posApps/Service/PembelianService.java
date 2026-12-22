@@ -216,7 +216,10 @@ public class PembelianService {
         //Restore stock from old purchasing detail
         List<PurchasingDetailEntity> oldTransactions = purchasingDetailRepository.findAllByPurchasingEntity_PurchasingIdOrderByPurchasingDetailIdDesc(purchasingId);
         for (PurchasingDetailEntity old : oldTransactions) {
-            ProductEntity product = productRepository.findAndLockProduct(old.getFullName(), old.getShortName(), clientData.getClientId());
+            // By id, so a renamed product is still found; details without an id fall back to the names
+            ProductEntity product = old.getProductId() == null
+                    ? productRepository.findAndLockProduct(old.getFullName(), old.getShortName(), clientData.getClientId())
+                    : productRepository.findAndLockByProductId(old.getProductId(), clientData.getClientId()).orElse(null);
 
             if (product != null) {
                 Long restoredStock = product.getStock() - old.getQty();
@@ -240,6 +243,8 @@ public class PembelianService {
 
         transactionEntity.setDeletedAt(getCurrentTimestamp());
         purchasingRepository.save(transactionEntity);
+
+        productPriceHistoryService.syncActivePrice(productPriceHistoryService.voidByPurchasing(purchasingId));
 
         return true;
     }
