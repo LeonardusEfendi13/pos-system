@@ -385,6 +385,8 @@ public class ProductService {
             productEntity.setMinimumStock(req.getMinimumStock());
             ResponseInBoolean categoryResult = applyCategory(productEntity, req.getCategoryId(), clientEntity.getClientId());
             if (categoryResult != null) {
+                // The entity is already modified; without this the new price commits with no history row
+                TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
                 return categoryResult;
             }
             productRepository.save(productEntity);

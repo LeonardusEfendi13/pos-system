@@ -6,11 +6,14 @@ import com.pos.posApps.Entity.*;
 import com.pos.posApps.Repository.ProductPricesRepository;
 import com.pos.posApps.Repository.ProductRepository;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.orm.jpa.EntityManagerHolder;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -18,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -29,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PriceRollbackScenarioTest {
 
     private static final long CLIENT = 987_001L;
+    private static final BigDecimal LINE_MARKUP = BigDecimal.valueOf(20);
 
     @Autowired
     ProductService productService;
@@ -41,6 +46,9 @@ class PriceRollbackScenarioTest {
 
     @Autowired
     ProductPricesRepository productPricesRepository;
+
+    @Autowired
+    EntityManagerFactory entityManagerFactory;
 
     @PersistenceContext
     EntityManager em;
@@ -150,10 +158,46 @@ class PriceRollbackScenarioTest {
         Long one = newProduct("B", 20_000, 25_000);
         Long purchase = buy("INV-1", line(three, 50_000, 55_000, 54_000, 53_000), line(one, 22_000, 27_000));
 
+        assertMarkups(three, 20, 20, 20);
+
         delete(purchase);
 
         assertPrices(three, 45_000, 50_000, 49_000, 48_000);
+        assertMarkups(three, 10, 10, 10);
         assertPrices(one, 20_000, 25_000);
+        assertMarkups(one, 10);
+    }
+
+    @Test
+    void aZeroTierIsIgnoredOnlyWhenTheLineNeverCarriedIt() {
+        Long first = newProduct("A", 45_000, 50_000, 49_000);
+        Long added = newProduct("B", 20_000, 25_000, 24_000);
+        Long purchase = buy("INV-1", line(first, 50_000, 55_000, 54_000));
+
+        // Tier 2 was on the first line, so its 0 is written; the added line never had it
+        edit(purchase, "INV-1", line(first, 50_000, 55_000), line(added, 22_000, 27_000));
+
+        assertPrices(first, 50_000, 55_000, 0);
+        assertPrices(added, 22_000, 27_000, 24_000);
+    }
+
+    @Test
+    void aFailedProductEditIsRolledBack() {
+        Long id = newProduct("A", 45_000, 50_000);
+        EditProductRequest req = new EditProductRequest();
+        req.setProductId(id);
+        req.setShortName("PRICE-A");
+        req.setFullName("Price test A");
+        req.setSupplierPrice(BigDecimal.valueOf(99_000));
+        req.setSupplierId(supplier.getSupplierId());
+        req.setStock(10L);
+        req.setCategoryId(-5L);
+        req.setProductPricesDTO(tiers(99_500));
+
+        assertFalse(productService.editProducts(req, client).isStatus());
+
+        EntityManagerHolder holder = (EntityManagerHolder) TransactionSynchronizationManager.getResource(entityManagerFactory);
+        assertTrue(holder.getEntityManager().getTransaction().getRollbackOnly());
     }
 
     @Test
@@ -257,6 +301,16 @@ class PriceRollbackScenarioTest {
         nextRequest();
     }
 
+    private void assertMarkups(Long productId, long... markups) {
+        List<ProductPricesEntity> prices =
+                productPricesRepository.findAllByProductEntity_ProductIdOrderByProductPricesIdAsc(productId);
+        assertEquals(markups.length, prices.size());
+        for (int i = 0; i < markups.length; i++) {
+            assertEquals(0, BigDecimal.valueOf(markups[i]).compareTo(prices.get(i).getPercentage()),
+                    "markup " + (i + 1) + " was " + prices.get(i).getPercentage());
+        }
+    }
+
     private void assertStock(Long productId, long stock) {
         assertEquals(stock, productRepository.findById(productId).orElseThrow().getStock());
     }
@@ -288,7 +342,14 @@ class PriceRollbackScenarioTest {
         req.setSupplierId(supplier.getSupplierId());
         req.setStock(product.getStock());
         req.setMinimumStock(1L);
-        req.setProductPricesDTO(tiers(tierPrices));
+        // The master barang screen sends the stored markups back
+        List<ProductPricesDTO> tiers = tiers(tierPrices);
+        List<ProductPricesEntity> stored =
+                productPricesRepository.findAllByProductEntity_ProductIdOrderByProductPricesIdAsc(id);
+        for (int i = 0; i < stored.size() && i < tiers.size(); i++) {
+            tiers.get(i).setPercentage(stored.get(i).getPercentage());
+        }
+        req.setProductPricesDTO(tiers);
         nextRequest();
 
         ResponseInBoolean response = productService.editProducts(req, client);
@@ -330,11 +391,11 @@ class PriceRollbackScenarioTest {
         line.setDiscAmount(BigDecimal.ZERO);
         line.setTotal(BigDecimal.valueOf(price * 2));
         line.setHargaJual1(tier(tierPrices, 0));
-        line.setMarkup1(BigDecimal.TEN);
+        line.setMarkup1(LINE_MARKUP);
         line.setHargaJual2(tier(tierPrices, 1));
-        line.setMarkup2(tierPrices.length > 1 ? BigDecimal.TEN : BigDecimal.ZERO);
+        line.setMarkup2(tierPrices.length > 1 ? LINE_MARKUP : BigDecimal.ZERO);
         line.setHargaJual3(tier(tierPrices, 2));
-        line.setMarkup3(tierPrices.length > 2 ? BigDecimal.TEN : BigDecimal.ZERO);
+        line.setMarkup3(tierPrices.length > 2 ? LINE_MARKUP : BigDecimal.ZERO);
         return line;
     }
 
