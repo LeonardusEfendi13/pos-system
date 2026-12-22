@@ -341,7 +341,9 @@ public class ProductService {
     @Transactional
     public ResponseInBoolean editProducts(EditProductRequest req, ClientEntity clientEntity) {
         try {
-            Optional<ProductEntity> productEntityOpt = productRepository.findFirstByProductIdAndDeletedAtIsNull(req.getProductId());
+            // Another client's product is reported as not found, so its id is not confirmed
+            Optional<ProductEntity> productEntityOpt = productRepository
+                    .findFirstByProductIdAndClientEntity_ClientIdAndDeletedAtIsNull(req.getProductId(), clientEntity.getClientId());
             if (productEntityOpt.isEmpty()) {
                 return new ResponseInBoolean(false, "Data barang belum ketemu");
             }
@@ -434,8 +436,9 @@ public class ProductService {
     }
 
     @Transactional
-    public boolean deleteProducts(Long productId) {
-        Optional<ProductEntity> productEntityOpt = productRepository.findFirstByProductIdAndDeletedAtIsNull(productId);
+    public boolean deleteProducts(Long productId, Long clientId) {
+        Optional<ProductEntity> productEntityOpt = productRepository
+                .findFirstByProductIdAndClientEntity_ClientIdAndDeletedAtIsNull(productId, clientId);
         if (productEntityOpt.isEmpty()) {
             return false;
         }

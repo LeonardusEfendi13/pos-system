@@ -293,7 +293,8 @@ public class PembelianService {
 
             for (PurchasingDetailDTO dtos : req.getPembelianDetailDTOS()) {
                 //Get product Entity
-                Optional<ProductEntity> productEntityOpt = productRepository.findFirstByProductIdAndDeletedAtIsNull(dtos.getProductId());
+                Optional<ProductEntity> productEntityOpt = productRepository
+                        .findFirstByProductIdAndClientEntity_ClientIdAndDeletedAtIsNull(dtos.getProductId(), clientData.getClientId());
                 if(productEntityOpt.isEmpty()){
                     TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
                     return new ResponseInBoolean(false, "Produk " + dtos.getName() + " tidak ditemukan");
@@ -478,7 +479,7 @@ public class PembelianService {
             // =====================================================
             Map<Long, ProductEntity> productMap =
                     productRepository
-                            .findAllByProductIdInAndDeletedAtIsNull(productIds)
+                            .findAllByProductIdInAndClientEntity_ClientIdAndDeletedAtIsNull(productIds, clientData.getClientId())
                             .stream()
                             .collect(Collectors.toMap(
                                     ProductEntity::getProductId,

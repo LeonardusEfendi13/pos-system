@@ -211,7 +211,7 @@ public class RestControllerMasterProduct {
                     .body(new ResponseInBoolean(false, "Anda tidak memiliki akses untuk ini!"));
         }
 
-        boolean deleted = productService.deleteProducts(productId);
+        boolean deleted = productService.deleteProducts(productId, account.getClientEntity().getClientId());
         if (deleted) {
             return ResponseEntity.ok(new ResponseInBoolean(true, "Berhasil hapus barang"));
         }

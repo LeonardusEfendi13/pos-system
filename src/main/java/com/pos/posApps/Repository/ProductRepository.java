@@ -78,6 +78,8 @@ public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
 
     Optional<ProductEntity> findFirstByProductIdAndDeletedAtIsNull(Long productId);
 
+    Optional<ProductEntity> findFirstByProductIdAndClientEntity_ClientIdAndDeletedAtIsNull(Long productId, Long clientId);
+
     Optional<ProductEntity> findFirstByFullNameAndShortNameAndClientEntity_ClientIdAndDeletedAtIsNull(
             String fullName,
             String shortName,
@@ -243,6 +245,8 @@ public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
             List<String> shortNames, Long clientId);
 
     List<ProductEntity> findAllByProductIdInAndDeletedAtIsNull(Collection<Long> productIds);
+
+    List<ProductEntity> findAllByProductIdInAndClientEntity_ClientIdAndDeletedAtIsNull(Collection<Long> productIds, Long clientId);
 
     boolean existsByCategoryEntity_CategoryIdAndDeletedAtIsNull(Long categoryId);
 
