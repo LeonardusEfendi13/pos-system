@@ -209,7 +209,7 @@ public class ProductController {
             return "redirect:/login";
         }
         if (authService.hasAccessToModifyData(accEntity.getRole())) {
-            boolean isEdited = productService.deleteProducts(productId);
+            boolean isEdited = productService.deleteProducts(productId, clientData.getClientId());
             if (isEdited) {
                 redirectAttributes.addFlashAttribute("status", true);
                 redirectAttributes.addFlashAttribute("message", "Data Deleted");

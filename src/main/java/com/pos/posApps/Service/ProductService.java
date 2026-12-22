@@ -51,6 +51,9 @@ public class ProductService {
     @Autowired
     ProductSetRepository productSetRepository;
 
+    @Autowired
+    ProductPriceHistoryService productPriceHistoryService;
+
     private ProductDTO convertToDTO(ProductEntity product) {
         CategoryEntity category = product.getCategoryEntity();
         CategoryEntity parent = category == null ? null : category.getParent();
@@ -325,6 +328,7 @@ public class ProductService {
                 newProductPrices.setPercentage(productPricesData.getPercentage());
                 productPricesRepository.save(newProductPrices);
             }
+            productPriceHistoryService.recordManual(newProduct);
             return new ResponseInBoolean(true, "Berhasil tambah produk baru");
         } catch (Exception e) {
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
@@ -337,7 +341,9 @@ public class ProductService {
     @Transactional
     public ResponseInBoolean editProducts(EditProductRequest req, ClientEntity clientEntity) {
         try {
-            Optional<ProductEntity> productEntityOpt = productRepository.findFirstByProductIdAndDeletedAtIsNull(req.getProductId());
+            // Another client's product is reported as not found, so its id is not confirmed
+            Optional<ProductEntity> productEntityOpt = productRepository
+                    .findFirstByProductIdAndClientEntity_ClientIdAndDeletedAtIsNull(req.getProductId(), clientEntity.getClientId());
             if (productEntityOpt.isEmpty()) {
                 return new ResponseInBoolean(false, "Data barang belum ketemu");
             }
@@ -367,9 +373,13 @@ public class ProductService {
 
             Optional<SupplierEntity> supplierEntityOpt = supplierRepository.findFirstBySupplierIdAndDeletedAtIsNullAndClientEntity_ClientId(req.getSupplierId(), clientEntity.getClientId());
             if (supplierEntityOpt.isEmpty()) {
+                // The kartu stok row above is already written
+                TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
                 return new ResponseInBoolean(false, "Data supplier tidak ditemukan");
             }
             SupplierEntity supplierEntity = supplierEntityOpt.get();
+
+            ProductPriceHistoryEntity pricesBefore = productPriceHistoryService.snapshot(productEntity);
 
             productEntity.setShortName(req.getShortName());
             productEntity.setFullName(req.getFullName());
@@ -379,6 +389,8 @@ public class ProductService {
             productEntity.setMinimumStock(req.getMinimumStock());
             ResponseInBoolean categoryResult = applyCategory(productEntity, req.getCategoryId(), clientEntity.getClientId());
             if (categoryResult != null) {
+                // The entity is already modified; without this the new price commits with no history row
+                TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
                 return categoryResult;
             }
             productRepository.save(productEntity);
@@ -417,6 +429,7 @@ public class ProductService {
                 newProductPrices.setPercentage(productPricesData.getPercentage());
                 productPricesRepository.save(newProductPrices);
             }
+            productPriceHistoryService.recordManualIfChanged(productEntity, pricesBefore);
             return new ResponseInBoolean(true, "Berhasil Edit Data");
         } catch (Exception e) {
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
@@ -425,8 +438,9 @@ public class ProductService {
     }
 
     @Transactional
-    public boolean deleteProducts(Long productId) {
-        Optional<ProductEntity> productEntityOpt = productRepository.findFirstByProductIdAndDeletedAtIsNull(productId);
+    public boolean deleteProducts(Long productId, Long clientId) {
+        Optional<ProductEntity> productEntityOpt = productRepository
+                .findFirstByProductIdAndClientEntity_ClientIdAndDeletedAtIsNull(productId, clientId);
         if (productEntityOpt.isEmpty()) {
             return false;
         }
