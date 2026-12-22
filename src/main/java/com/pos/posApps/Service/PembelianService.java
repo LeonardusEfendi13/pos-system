@@ -265,12 +265,15 @@ public class PembelianService {
         //Cek no faktur
         Optional<PurchasingEntity> pembelian = purchasingRepository.findFirstByPurchasingNumberAndClientEntity_ClientIdAndDeletedAtIsNull(req.getPurchasingNumber(), clientData.getClientId());
         if (pembelian.isPresent()) {
+            // A converted preorder is already changed at this point
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return new ResponseInBoolean(false, "Nomor Faktur Sudah Ada");
         }
         try {
             //Get Supplier Entity
             Optional<SupplierEntity> supplierEntity = supplierRepository.findFirstBySupplierIdAndDeletedAtIsNullAndClientEntity_ClientId(req.getSupplierId(), clientData.getClientId());
             if (supplierEntity.isEmpty()) {
+                TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
                 return new ResponseInBoolean(false, "Supplier Tidak ada");
             }
             //insert the transaction data

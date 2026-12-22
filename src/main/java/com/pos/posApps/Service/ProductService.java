@@ -373,6 +373,8 @@ public class ProductService {
 
             Optional<SupplierEntity> supplierEntityOpt = supplierRepository.findFirstBySupplierIdAndDeletedAtIsNullAndClientEntity_ClientId(req.getSupplierId(), clientEntity.getClientId());
             if (supplierEntityOpt.isEmpty()) {
+                // The kartu stok row above is already written
+                TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
                 return new ResponseInBoolean(false, "Data supplier tidak ditemukan");
             }
             SupplierEntity supplierEntity = supplierEntityOpt.get();
