@@ -52,6 +52,9 @@ public class PembelianService {
     @Autowired
     PreorderService preorderService;
 
+    @Autowired
+    ProductPriceHistoryService productPriceHistoryService;
+
     public Page<PembelianDTO> getPembelianData(
             AccountEntity accountData,
             LocalDateTime startDate,
@@ -344,6 +347,7 @@ public class PembelianService {
                     productPricesRepository.save(data);
                     index++;
                 }
+                productPriceHistoryService.recordPurchase(productEntity, purchasingEntity.getPurchasingId());
 
                 //Insert kartu stok
                 stockMovementService.insertKartuStok(new AdjustStockDTO(

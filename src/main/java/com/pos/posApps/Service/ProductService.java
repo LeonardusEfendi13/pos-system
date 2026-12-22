@@ -51,6 +51,9 @@ public class ProductService {
     @Autowired
     ProductSetRepository productSetRepository;
 
+    @Autowired
+    ProductPriceHistoryService productPriceHistoryService;
+
     private ProductDTO convertToDTO(ProductEntity product) {
         CategoryEntity category = product.getCategoryEntity();
         CategoryEntity parent = category == null ? null : category.getParent();
@@ -325,6 +328,7 @@ public class ProductService {
                 newProductPrices.setPercentage(productPricesData.getPercentage());
                 productPricesRepository.save(newProductPrices);
             }
+            productPriceHistoryService.recordManual(newProduct);
             return new ResponseInBoolean(true, "Berhasil tambah produk baru");
         } catch (Exception e) {
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
@@ -370,6 +374,8 @@ public class ProductService {
                 return new ResponseInBoolean(false, "Data supplier tidak ditemukan");
             }
             SupplierEntity supplierEntity = supplierEntityOpt.get();
+
+            ProductPriceHistoryEntity pricesBefore = productPriceHistoryService.snapshot(productEntity);
 
             productEntity.setShortName(req.getShortName());
             productEntity.setFullName(req.getFullName());
@@ -417,6 +423,7 @@ public class ProductService {
                 newProductPrices.setPercentage(productPricesData.getPercentage());
                 productPricesRepository.save(newProductPrices);
             }
+            productPriceHistoryService.recordManualIfChanged(productEntity, pricesBefore);
             return new ResponseInBoolean(true, "Berhasil Edit Data");
         } catch (Exception e) {
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
